@@ -16,6 +16,7 @@ from threading import Event, RLock
 from typing import Dict, Callable, List, Optional, Union
 
 from json_database import JsonStorage
+from json_database.utils import load_commented_json
 from ovos_config.config import Configuration
 from ovos_config.locations import get_xdg_cache_save_path
 from ovos_config.locations import get_xdg_config_save_path
@@ -49,6 +50,36 @@ from ovos_workshop.filesystem import FileSystemAccess
 from ovos_workshop.intents import IntentBuilder, Intent, munge_regex, munge_intent_parser, IntentServiceInterface
 from ovos_workshop.resource_files import ResourceFile, CoreResources, find_resource, SkillResources
 from ovos_workshop.settings import PrivateSettings
+
+
+class ReglagesSkill(JsonStorage):
+    """202home : le settings.json d'un skill, qui ne se VIDE JAMAIS en le relisant.
+
+    json_database (JsonStorage.load_local) VIDE le dictionnaire PUIS lit le fichier ; et store() le réécrit SUR PLACE (ouvert
+    en « w » : tronqué, puis rempli). ovos-core relit le fichier à chaque modification : une relecture qui tombe PENDANT une
+    écriture lit un fichier vide ou à moitié écrit, échoue (« Error loading json … JSONDecodeError ») — et laisse les réglages
+    VIDES. La prochaine écriture du skill (un seul réglage changé) enregistrait alors CE vide sur le disque : toutes les autres
+    valeurs, défauts de settingsmeta compris, étaient perdues. Constaté le 2026-10-01 : settings.json réduit à
+    {"home_automation_online": true}, plus de `timer_sound`, la minuterie ne sonnait plus.
+
+    Ici, le fichier est d'abord LU EN ENTIER, et les réglages ne sont remplacés que s'il est valide ; sinon ils restent tels
+    quels — l'écriture en cours, une fois finie, en déclenche une nouvelle relecture."""
+
+    def load_local(self, path):
+        with self.lock:
+            path = os.path.expanduser(path)
+            if not isfile(path):
+                return
+            try:
+                lu = load_commented_json(path)
+            except Exception as e:
+                LOG.warning(f"{path} illisible pour l'instant ({type(e).__name__} : écriture en cours ?) — réglages gardés")
+                return
+            if not isinstance(lu, dict):
+                LOG.warning(f"{path} n'est pas un objet JSON — réglages gardés")
+                return
+            self.clear()
+            self.update(lu)
 
 
 def simple_trace(stack_trace: List[str]) -> str:
@@ -781,7 +812,7 @@ class OVOSSkill:
 
         # NOTE: lock is disabled due to usage of deepcopy and to allow json
         # serialization
-        self._settings = JsonStorage(self.settings_path, disable_lock=True)
+        self._settings = ReglagesSkill(self.settings_path, disable_lock=True)
         with self._settings_lock:
             if self._initial_settings and not self.is_fully_initialized:
                 self.log.warning("Copying default settings values defined in "
