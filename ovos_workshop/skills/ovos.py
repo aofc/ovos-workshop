@@ -754,6 +754,8 @@ class OVOSSkill:
             self.status.set_started()
             # run skill developer initialization code
             self.initialize()
+            # 202home : ses @specialiste, une fois le skill prêt à leur répondre
+            self._brancher_specialistes()
             self._check_for_first_run()
             self._init_event.set()
             self.status.set_ready()
@@ -977,8 +979,12 @@ class OVOSSkill:
         only decorators used.  Skip properties as calling getattr on them
         executes the code which may have unintended side effects
         """
+        # 202home : les @specialiste trouvés ici, branchés après initialize() (_brancher_specialistes).
+        self._specialistes_decores = []
         for attr_name in get_non_properties(self):
             method = getattr(self, attr_name)
+            if hasattr(method, 'specialiste'):
+                self._specialistes_decores.append(method)
             if hasattr(method, 'intents'):
                 for intent in getattr(method, 'intents'):
                     voc_blacklist = method.voc_blacklist if hasattr(method, 'voc_blacklist') else []
@@ -1016,6 +1022,44 @@ class OVOSSkill:
                 self.add_event(f"{self.skill_id}:tags", method,
                                'mycroft.skill.handler',
                                activation=True, is_intent=True)
+
+    def _brancher_specialistes(self):
+        """
+        202home : les @specialiste de ce skill, branchés sur le pool de
+        l'aiguilleur (mycroft_202home.specialites.HoteSkill) — sur le maître
+        seulement, et si l'aiguilleur décide (`aiguilleur.actif`). Le skill
+        lui-même n'appelle rien. Sans mycroft_202home : ignorés, et dit.
+        """
+        methodes = getattr(self, "_specialistes_decores", None) or []
+        if not methodes:
+            return
+        try:
+            from mycroft_202home.specialites import HoteSkill, SpecialisteFonction
+        except ImportError as e:
+            self.log.warning(f"@specialiste ignorés : mycroft_202home absent ({e})")
+            return
+
+        def actif():
+            try:
+                return bool((Configuration().get("aiguilleur") or {}).get("actif"))
+            except Exception:
+                return False
+
+        try:
+            specialistes = []
+            for m in methodes:
+                d = m.specialiste
+                specialistes.append(SpecialisteFonction(
+                    m, d["nom"], d["categorie"], lit=d.get("lit") or (),
+                    cout=d.get("cout") or "local", appareils=d.get("appareils"),
+                    priorite=d.get("priorite", 50)))
+            self._hote_specialistes = HoteSkill(
+                specialistes,
+                emettre=lambda type_, donnees: self.bus.emit(Message(type_, donnees)),
+                ecouter=lambda type_, rappel: self.add_event(type_, lambda m: rappel(m.data)),
+                skill_id=self.skill_id, actif=actif).brancher()
+        except Exception as e:
+            self.log.exception(f"@specialiste non branchés : {e}")
 
     def bind(self, bus: MessageBusClient):
         """
@@ -1303,6 +1347,13 @@ class OVOSSkill:
                 self.gui.shutdown()
         except Exception as e:
             self.log.error(f"Failed to shutdown gui for {self.skill_id}: {e}")
+
+        try:
+            # 202home : les @specialiste retirés du pool (leurs fiches retenues vidées)
+            if getattr(self, "_hote_specialistes", None) is not None:
+                self._hote_specialistes.arreter()
+        except Exception as e:
+            self.log.error(f"Failed to unplug specialists for {self.skill_id}: {e}")
 
         try:
             # removing events

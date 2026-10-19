@@ -92,6 +92,34 @@ def tag_handler(func):
     return func
 
 
+def specialiste(nom: str, categorie: str, lit=(), cout: str = "local",
+                appareils=None, priorite: int = 50):
+    """
+    202home : decorator marking a method as a SPECIALIST of the dispatcher's
+    pool (mycroft_202home.specialites) — discovered by _register_decorated(),
+    exactly like @intent_handler and @tag_handler, and plugged into the pool
+    AFTER initialize() (_brancher_specialistes) : the skill itself calls
+    nothing.
+
+    Robin, 2026-10-19 : « Les spécialistes doivent être exposés via le
+    décorateur appelons le @specialiste pour être original, et détectés au
+    chargement du skill. »
+
+    The method receives the VERB at call time, `(self, verbe, vue,
+    candidat=None)` : `sonder` (propose candidates, NEVER acting — no order,
+    no state read) or `executer` (act, or read for an information), only when
+    the dispatcher (or Bruno) asks for it. The marker only records the
+    description; it is validated when plugged (mycroft_202home).
+    """
+    def marquer(func):
+        func.specialiste = {"nom": nom, "categorie": categorie,
+                            "lit": list(lit), "cout": cout,
+                            "appareils": list(appareils) if appareils else None,
+                            "priorite": priorite}
+        return func
+    return marquer
+
+
 def resting_screen_handler(name: str):
     """
     Decorator for adding a method as a resting screen handler to optionally
