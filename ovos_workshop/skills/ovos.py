@@ -1211,6 +1211,8 @@ class OVOSSkill:
         self.add_event('mycroft.stop', self._handle_session_stop, speak_errors=False)
         self.add_event(f"{self.skill_id}.stop", self._handle_session_stop, speak_errors=False)
         self.add_event(f"{self.skill_id}.stop.ping", self._handle_stop_ack, speak_errors=False)
+        # 202home : « stop » dit sur UN appareil, pour ce que ce skill fait pour LUI (sa session) — jamais le stop() global
+        self.add_event('202home.stop', self._handle_202home_stop, speak_errors=False)
         self.add_event(f"{self.skill_id}.converse.get_response", self.__handle_get_response, speak_errors=False)
 
         self.add_event('mycroft.skill.enable_intent', self.handle_enable_intent, speak_errors=False)
@@ -1311,6 +1313,35 @@ class OVOSSkill:
         if data["result"]:
             self.__responses[sess.session_id] = None # abort any ongoing get_response
         self.bus.emit(message.reply(f"{self.skill_id}.stop.response", data))
+
+    def _handle_202home_stop(self, message: Message):
+        """
+        202home : `202home.stop` {session: <session_id>} — the device whose
+        session this is said « stop ». Only what this skill does FOR THAT
+        SESSION stops : `stop_session(session)`, and a pending get_response of
+        that session is abandoned. Never the global `self.stop()` : the device
+        hosting the skills (the cluster's master) keeps its own activity
+        (its music, its own question). Answers `202home.stop.response`
+        {skill_id, result, question}.
+        """
+        sid = (message.data or {}).get("session")
+        if not isinstance(sid, str) or not sid:
+            return
+        message.context['skill_id'] = self.skill_id
+        message.context["session"] = {**(message.context.get("session") or {}), "session_id": sid}
+        sess = SessionManager.get(message)
+        data = {"skill_id": self.skill_id, "result": False, "question": False}
+        try:
+            data["result"] = bool(self.stop_session(sess))
+        except Exception as e:
+            data["error"] = str(e)
+            self.log.exception(f'Failed to stop session {sid}: {self.skill_id}: {e}')
+        if self.__responses.get(sid) is not None or self.__validated_responses.get(sid) is not None:
+            # the pending question of THAT session only (get_response returns None)
+            self.__responses[sid] = None
+            self.__validated_responses[sid] = None
+            data["question"] = True
+        self.bus.emit(message.reply("202home.stop.response", data))
 
     def default_shutdown(self):
         """
