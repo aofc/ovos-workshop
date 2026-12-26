@@ -1026,17 +1026,17 @@ class OVOSSkill:
     def _brancher_specialistes(self):
         """
         202home : les @specialiste de ce skill, branchés sur le pool de
-        l'aiguilleur (mycroft_202home.specialites.HoteSkill) — sur le maître
+        l'aiguilleur (deuxcentdeuxhome.specialites.HoteSkill) — sur le maître
         seulement, et si l'aiguilleur décide (`aiguilleur.actif`). Le skill
-        lui-même n'appelle rien. Sans mycroft_202home : ignorés, et dit.
+        lui-même n'appelle rien. Sans deuxcentdeuxhome : ignorés, et dit.
         """
         methodes = getattr(self, "_specialistes_decores", None) or []
         if not methodes:
             return
         try:
-            from mycroft_202home.specialites import HoteSkill, SpecialisteFonction
+            from deuxcentdeuxhome.specialites import HoteSkill, SpecialisteFonction
         except ImportError as e:
-            self.log.warning(f"@specialiste ignorés : mycroft_202home absent ({e})")
+            self.log.warning(f"@specialiste ignorés : deuxcentdeuxhome absent ({e})")
             return
 
         def actif():

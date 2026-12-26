@@ -96,7 +96,7 @@ def specialiste(nom: str, categorie: str, lit=(), cout: str = "local",
                 appareils=None, priorite: int = 50):
     """
     202home : decorator marking a method as a SPECIALIST of the dispatcher's
-    pool (mycroft_202home.specialites) — discovered by _register_decorated(),
+    pool (deuxcentdeuxhome.specialites) — discovered by _register_decorated(),
     exactly like @intent_handler and @tag_handler, and plugged into the pool
     AFTER initialize() (_brancher_specialistes) : the skill itself calls
     nothing.
@@ -109,7 +109,7 @@ def specialiste(nom: str, categorie: str, lit=(), cout: str = "local",
     candidat=None)` : `sonder` (propose candidates, NEVER acting — no order,
     no state read) or `executer` (act, or read for an information), only when
     the dispatcher (or Bruno) asks for it. The marker only records the
-    description; it is validated when plugged (mycroft_202home).
+    description; it is validated when plugged (deuxcentdeuxhome).
     """
     def marquer(func):
         func.specialiste = {"nom": nom, "categorie": categorie,
